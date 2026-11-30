@@ -90,15 +90,16 @@ crashes. Both were found only by cross-checking against the PCB's own pad net na
 
 Report: BOARD-REVIEW.md. 17 findings, 2 blockers.
 
-- **The two schematics are disconnected roots.** `Forest-Sensor-Platform.kicad_sch` has no
-  `(sheet ...)` node and `buck_converter.kicad_sch` is its own root with `path "/" page "2"`.
-  The tell that this is a REGRESSION and not the original design: the PCB's pads still carry
-  `/Forest-Sensor-Platform/...` and `/Buck Converter/...` net prefixes, and `.kicad_pro`
-  `sheets` still lists both names. Board net-name prefixes are a durable record of the sheet
-  structure at last sync - use them to reconstruct a lost hierarchy rather than guessing.
-  Restore with those exact sheet names or all 80 net names get rewritten.
-- Refs partition cleanly 70 + 32 = 102 with no collisions and nothing missing, so only the
-  hierarchy link is broken, not the content. Worth checking that before proposing a re-annotate.
+- **Wrong finding (B2): the schematics are not disconnected roots.** No .kicad_sch holds a
+  `(sheet ...)` node because the project uses KiCad 10 top-level sheets:
+  `schematic.top_level_sheets` in the .kicad_pro lists each file (main and buck since
+  8f6bab5, before this review; USB since d029bcc). Global labels join them, and a netlist
+  exported from `Forest-Sensor-Platform.kicad_sch` covers all of them. The PCB's
+  `/Forest-Sensor-Platform/...` and `/Buck Converter/...` net prefixes are the top-level
+  sheet names, not traces of a lost parent sheet. Read `top_level_sheets` before calling
+  separate roots disconnected.
+- Refs partition cleanly 70 + 32 = 102 with no collisions and nothing missing. Worth
+  checking before proposing a re-annotate.
 - **ERC/DRC "clean" was an artifact of the ignore lists.** ERC had `power_pin_not_driven`,
   `isolated_pin_label`, `single_global_label`, `four_way_junction` ignored -> 0 violations became
   21. DRC had 6 checks ignored -> 31 became 257. Method: copy the project to scratch, walk
@@ -170,15 +171,28 @@ Report: BOARD-REVIEW.md (rewritten). 18 findings, 2 blockers.
   -> node may never boot, and the CH gets phantom-powered through pad diodes (LEDs, UART,
   SWD paths too). Rule: for every net crossing a power-domain boundary, ask what happens
   when exactly one side is powered. Recommended fix is the DS single-3.3V config.
-- The PCB's net prefixes again reconstructed the lost hierarchy, now THREE subsheets:
-  /Forest-Sensor-Platform/, /Buck Converter/, /USB/ under a root - so the empty
-  board.kicad_sch is the natural place for the root with those exact sheet names.
 - Q2 gate blocker finally closed and confirmed at all three levels: symbol pins (G=4),
   footprint pads (independent of symbol), and PCB routing (pad 4 = Net-(Q2-G)).
 - CH572 facts worth keeping: CFG_RESET_EN defaults 0 (PA8 reset alt-function off, safe as
   UART); bootloader enabled by default, entry strap per EVT = 5.1k from VDD33 to PA1(=D+)
   at power-on (board has no strap -> unrecoverable after first flash); ANT pin is "connect
   directly to the antenna" - no matching network needed.
-- kicad-cli 10.0.4 `sch erc` on a bare .kicad_sch (no matching .kicad_pro) uses default
-  severities, so per-sheet ERC on split roots reports power_pin_not_driven as ERRORS that
-  are artifacts of the split - do not chase them before the hierarchy is restored.
+- kicad-cli 10.0.4 `sch erc` on a .kicad_sch with no matching .kicad_pro (usb.kicad_sch or
+  buck_converter.kicad_sch alone) uses default severities and reports power_pin_not_driven
+  as ERRORS. Run ERC on `Forest-Sensor-Platform.kicad_sch`, which covers every top-level
+  sheet with the project's severities.
+
+## Respin check (2026-11-30, b2398bb)
+
+Report: RESPIN.md.
+
+- Whole-board netlist: `kicad-cli sch export netlist --format kicadxml
+  Forest-Sensor-Platform.kicad_sch` gives all 116 parts with their top-level sheet paths.
+  pcbnew's Python module (system python3) loads the board, so a pad-by-pad cross-check
+  against that export takes a few lines; every pin matched except U11's two NC pins, which
+  the board grounds.
+- `kicad-cli pcb drc --schematic-parity` (10.0.8) reads only the first top-level sheet:
+  it reports the other sheets' 46 parts as extra footprints, plus 54 net conflicts. Not
+  real; use the cross-check above.
+- Bench results for V1 live in the firmware repos' notes (links in RESPIN.md), not in
+  BOARD-REVIEW.md. Read them before reviewing this board again.

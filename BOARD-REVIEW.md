@@ -8,6 +8,11 @@ Tooling: kicad-cli 10.0.4 ERC/DRC on a scratch copy with every ignored check re-
 netlist export per sheet, pad-level PCB cross-check, WCH CH572 datasheet (V1.1) and the
 official CH572 EVT reference schematic from `openwch/ch570`.
 
+**Status 2026-11-30:** what is still open on the V1 layout, and what to change for the next
+spin, is in [RESPIN.md](RESPIN.md). Since this review B1 and P4 are fixed on the board, B2
+turned out not to be a fault (the project uses KiCad 10 top-level sheets), and H4's
+SMAJ5.0A would not protect U8, U10 and U13 (RESPIN.md item 6).
+
 18 findings: 2 blockers, 5 high, 8 medium, 3 low groups. The headline: the Q2 gate-pin
 blocker from the last four reviews is **fixed and verified on the PCB**, the new CH572D
 block is pin-accurate against the datasheet, and the PCB is in near-perfect sync with the
